@@ -18,6 +18,7 @@ from .clinic import Clinic, ClinicError, load_clinic, sync_clinic
 from .handlers import area, booking, cabinet, desk, fallback, feedback, homecall, staff, start
 from .jobs import start_jobs
 from .models import Sessions, open_db
+from .net import RetryNetwork
 from .storage import DbStorage
 
 log = logging.getLogger("app")
@@ -79,6 +80,7 @@ async def run() -> None:
         await sync_clinic(s, clinic)
 
     bot = Bot(token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    bot.session.middleware(RetryNetwork())
     dp = make_dispatcher(sessions, clinic)
     await bot.set_my_commands(COMMANDS)
     jobs = start_jobs(bot, sessions, clinic)
