@@ -1,0 +1,18 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["expects_error: test xatoni ataylab chaqiradi"]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = [".claude"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "DTZ"]
+ignore = ["E501"]  # uzun satrlar — foydalanuvchi matnlari; kodni formatter bo'ladi
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["DTZ001"]  # bazada vaqt ataylab mintaqasiz

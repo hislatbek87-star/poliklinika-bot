@@ -1,0 +1,111 @@
+# ============================================================================
+#  DIQQAT: muassasa, shifokor, xodim va mahallalar — NAMUNA (demo).
+#  Ishga tushirishdan oldin haqiqiy ma'lumot bilan almashtiring va botni qayta yoqing.
+#  «code» — ichki belgi: bir marta tanlang va keyin o'zgartirmang.
+#  Xodim botda shu yerdagi telefon raqamini tasdiqlasa, xodimlar menyusi o'zi ochiladi.
+# ============================================================================
+clinic:
+  name: "Namuna oilaviy poliklinikasi"
+  address: "Toshkent sh., Namuna ko‘chasi, 1-uy"
+  phone: "+998 00 000 00 00"
+  hours: "Du–Ju 08:00–18:00, Sh 08:00–13:00"
+  emergency: "103"
+  location: {latitude: 41.311081, longitude: 69.240562}
+  booking_days: 14      # necha kun oldinga yozilish mumkin
+  reminder_hours: 2     # qabuldan necha soat oldin eslatiladi
+  max_bookings: 5       # bitta foydalanuvchining bir vaqtdagi faol qabullari
+
+doctors:
+  - code: karimova
+    name: "Karimova Nodira"
+    specialty: "Oilaviy shifokor"
+    room: "12"
+    phone: "+998000000001"
+    slot_minutes: 15
+    schedule:
+      du: ["08:00-12:00", "13:00-15:00"]
+      se: ["08:00-12:00", "13:00-15:00"]
+      ch: ["08:00-12:00", "13:00-15:00"]
+      pa: ["08:00-12:00", "13:00-15:00"]
+      ju: ["08:00-12:00", "13:00-15:00"]
+      sh: ["08:00-12:00"]
+  - code: rahimov
+    name: "Rahimov Jasur"
+    specialty: "Oilaviy shifokor"
+    room: "14"
+    phone: "+998000000002"
+    schedule:
+      du: ["12:00-18:00"]
+      se: ["12:00-18:00"]
+      ch: ["12:00-18:00"]
+      pa: ["12:00-18:00"]
+      ju: ["12:00-18:00"]
+  - code: yusupova
+    name: "Yusupova Malika"
+    specialty: "Pediatr"
+    room: "5"
+    phone: "+998000000003"
+    schedule:
+      du: ["08:00-13:00"]
+      se: ["08:00-13:00"]
+      ch: ["08:00-13:00"]
+      pa: ["08:00-13:00"]
+      ju: ["08:00-13:00"]
+  - code: saidova
+    name: "Saidova Gulnora"
+    specialty: "Ginekolog"
+    room: "21"
+    phone: "+998000000004"
+    slot_minutes: 20
+    schedule:
+      du: ["09:00-14:00"]
+      ch: ["09:00-14:00"]
+      ju: ["09:00-14:00"]
+  - code: tursunov
+    name: "Tursunov Bekzod"
+    specialty: "Stomatolog"
+    room: "3"
+    phone: "+998000000005"
+    slot_minutes: 30
+    schedule:
+      se: ["09:00-15:00"]
+      pa: ["09:00-15:00"]
+
+# Rollar: admin (rahbariyat), registrar (ro'yxatxona), nurse (patronaj hamshira), lab (laboratoriya)
+staff:
+  - {code: rahbar, name: "Rahbar (namuna)", role: admin, phone: "+998000000010"}
+  - {code: royxat, name: "Ro‘yxatxona (namuna)", role: registrar, phone: "+998000000011"}
+  - {code: hamshira1, name: "Aliyeva Zulfiya", role: nurse, phone: "+998000000012"}
+  - {code: hamshira2, name: "Qodirova Dilnoza", role: nurse, phone: "+998000000013"}
+  - {code: laboratoriya, name: "Laboratoriya (namuna)", role: lab, phone: "+998000000014"}
+
+areas:
+  - mahalla: "Bog‘ishamol"
+    doctor: karimova
+    nurse: hamshira1
+    streets: ["Bahor ko‘chasi", "Navbahor ko‘chasi", "Do‘stlik ko‘chasi"]
+  - mahalla: "Istiqbol"
+    doctor: rahimov
+    nurse: hamshira2
+    streets: ["Mustaqillik ko‘chasi", "Yangi hayot ko‘chasi"]
+
+# Manba: Sanitariya-epidemiologik osoyishtalik va jamoat salomatligi qo'mitasi,
+# https://gov.uz/oz/sanepid/news/view/223776 (2026-12-30 da o'qilgan).
+# Kalendar o'zgarishi mumkin: ishga tushirishdan oldin mas'ul shifokor tasdiqlasin.
+vaccines:
+  - {months: 0, age: "1 sutkalik", name: "VGB-1", protects: "virusli gepatit B"}
+  - {months: 0, age: "2–5 kunlik", name: "BSJ-1", protects: "sil"}
+  - {months: 2, age: "2 oylik", name: "OPV-1, Rota-1, Pnevmo-1, Penta-1", protects: "poliomiyelit, rotavirus, pnevmokokk, difteriya, ko‘kyo‘tal, qoqshol, gepatit B, XIB"}
+  - {months: 3, age: "3 oylik", name: "OPV-2, Rota-2, Pnevmo-2, Penta-2", protects: "navbatdagi dozalar"}
+  - {months: 4, age: "4 oylik", name: "OPV-3, Rota-3, Penta-3, IPV-1", protects: "navbatdagi dozalar"}
+  - {months: 12, age: "12 oylik", name: "KPK-1, Pnevmo-3", protects: "qizamiq, tepki, qizilcha, pnevmokokk"}
+  - {months: 16, age: "16 oylik", name: "AKDS-4, OPV-4", protects: "difteriya, ko‘kyo‘tal, qoqshol, poliomiyelit"}
+  - {months: 72, age: "6 yosh", name: "KPK-2", protects: "qizamiq, tepki, qizilcha"}
+  - {months: 84, age: "7 yosh", name: "ADS-M-5, OPV-5", protects: "difteriya, qoqshol, poliomiyelit"}
+  - {months: 108, age: "9 yosh", name: "VPCH", protects: "odam papilloma virusi"}
+  - {months: 192, age: "16 yosh", name: "ADS-M-6", protects: "difteriya, qoqshol"}
+
+# Yo'riqnomada faqat «40 yoshdan oshganlar» deyilgan, davriylik ko'rsatilmagan.
+# every_years: 1 — taxminiy qiymat; muassasa tasdiqlangan tartibga moslasin.
+screenings:
+  - {name: "Profilaktik skrining", from_age: 40, every_years: 1, note: "qon bosimi, qondagi qand va xolesterin tekshiruvi"}

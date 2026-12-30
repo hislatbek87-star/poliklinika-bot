@@ -1,0 +1,52 @@
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "5"}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: bot
+      POSTGRES_DB: bot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env faylida POSTGRES_PASSWORD ni yozing}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bot -d bot"]
+      interval: 5s
+      retries: 20
+    # Tashqariga port ochilmagan: bazaga faqat bot ulanadi.
+
+  bot:
+    build: .
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:?.env faylida BOT_TOKEN ni yozing}
+      DATABASE_URL: postgresql+asyncpg://bot:${POSTGRES_PASSWORD}@db:5432/bot
+      CLINIC_FILE: /srv/data/clinic.yaml
+    volumes:
+      - ./data/clinic.yaml:/srv/data/clinic.yaml:ro
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      PGHOST: db
+      PGUSER: bot
+      PGDATABASE: bot
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    command: ["sh", "/backup.sh"]
+
+volumes:
+  pgdata:

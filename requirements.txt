@@ -1,0 +1,8 @@
+aiogram==3.34.0
+SQLAlchemy[asyncio]==2.1.10
+asyncpg==0.32.0
+aiosqlite==0.22.1
+PyYAML==6.0.5
+python-dotenv==1.2.1
+tzdata==2026.6
+qrcode[pil]==8.3.1

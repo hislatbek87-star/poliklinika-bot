@@ -1,0 +1,16 @@
+.venv/
+.env
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.db
+*.db-journal
+backups/
+qr.png
+# haqiqiy xodimlar telefoni bor; namunasi: data/clinic.example.yaml
+data/clinic.yaml
+
+# faqat shu kompyuterda turadi, GitHub ga chiqmaydi
+.claude/
+video/
+*.pdf
