@@ -1,13 +1,16 @@
 """Shifokor yoki patronaj hamshirani uyga chaqirish."""
 
 import logging
+from contextlib import suppress
+from datetime import timedelta
 from html import escape
 
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, KeyboardButton, Message, ReplyKeyboardMarkup
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import clock
@@ -33,6 +36,8 @@ from ..ui import BTN_HOME, NOT_MENU, Hc, grid, kb, main_menu, notify, show
 log = logging.getLogger(__name__)
 router = Router()
 MEDICS = (ADMIN, REGISTRAR, DOCTOR, NURSE)
+REJECTERS = (ADMIN, REGISTRAR)  # chaqiruv hammaga boradi: bitta xodim uni hamma uchun yopib qo'ymasin
+DAY_LIMIT = 5  # bitta foydalanuvchining 24 soatdagi chaqiruvlari
 REASONS = {"temp": "🌡 Harorat ko‘tarilgan", "move": "🛏 Harakatlanish qiyin"}
 TARGETS = {DOCTOR: "Oilaviy shifokor", NURSE: "Patronaj hamshira"}
 STATUS = {
@@ -126,7 +131,15 @@ async def ask_address(event: Message | CallbackQuery, state: FSMContext, reason:
 
 
 @router.message(Call.address, F.location)
-async def got_location(message: Message, state: FSMContext) -> None:
+async def got_location(message: Message, state: FSMContext, clinic: Clinic) -> None:
+    region, pin = clinic.region, message.location
+    if region and not region.covers(pin.latitude, pin.longitude):
+        await message.answer(
+            f"📍 Bu joylashuv xizmat hududidan tashqarida: uyga faqat <b>{escape(region.name)}</b> ichida boramiz.\n"
+            "Bemor yonida bo‘lmasangiz, uning manzilini yozing.",
+            reply_markup=LOCATION_KB,
+        )
+        return
     await state.update_data(latitude=message.location.latitude, longitude=message.location.longitude)
     await state.set_state(Call.detail)
     await message.answer(
@@ -205,6 +218,19 @@ async def submit(
     if already:
         await show(query, f"Bu bemor uchun chaqiruv № {already.id} bor. Holati: {STATUS[already.status]}")
         return
+    recent = await s.scalar(
+        select(func.count())
+        .select_from(HomeCall)
+        .join(Patient)
+        .where(Patient.user_id == user.id, HomeCall.created_at > clock.now() - timedelta(days=1))
+    )
+    if recent >= DAY_LIMIT:
+        await show(
+            query,
+            "Bir kunda yuboriladigan chaqiruvlar soni tugadi. "
+            f"Iltimos, ro‘yxatxonaga qo‘ng‘iroq qiling: <b>{escape(clinic.phone)}</b>",
+        )
+        return
     call = HomeCall(
         patient=patient, target=data["target"], reason=data["reason"], address=data["address"],
         latitude=data.get("latitude"), longitude=data.get("longitude"), status=NEW, created_at=clock.now(),
@@ -212,11 +238,12 @@ async def submit(
     s.add(call)
     await s.commit()
     reached = 0
-    for chat_id in await receivers(s, call, user):
-        if await notify(bot, sessions, chat_id, staff_text(call), reply_markup=kb(staff_rows(call))):
+    for chat_id, role in await receivers(s):
+        if await notify(bot, sessions, chat_id, staff_text(call), reply_markup=kb(staff_rows(call, role))):
             reached += 1
             if call.latitude is not None:
-                await bot.send_location(chat_id, call.latitude, call.longitude)
+                with suppress(TelegramAPIError):  # xarita bormasa ham qolgan xodimlarga xabar yetsin
+                    await bot.send_location(chat_id, call.latitude, call.longitude)
     if reached:
         await show(query, f"✅ Chaqiruv № {call.id} yuborildi. Xodim qabul qilishi bilan xabar beraman.")
     else:
@@ -247,17 +274,13 @@ async def stale(query: CallbackQuery, s: AsyncSession, user: User | None) -> Non
     await show(query, f"Bu chaqiruv shakli yopilgan. Yangi chaqiruv uchun «{BTN_HOME}» tugmasini bosing.")
 
 
-async def receivers(s: AsyncSession, call: HomeCall, user: User) -> list[int]:
-    """Hududdagi shifokor yoki hamshira va ro'yxatxona; ular botda bo'lmasa — rahbariyat."""
-    area = user.area
-    who = [Staff.role == REGISTRAR]
-    if area and call.target == DOCTOR:
-        who.append(Staff.doctor_id == area.doctor_id)
-    elif area and area.nurse_id:
-        who.append(Staff.id == area.nurse_id)
-    online = select(Staff.telegram_id).where(Staff.telegram_id.is_not(None))
-    found = list(await s.scalars(online.where(or_(*who))))
-    return found or list(await s.scalars(online.where(Staff.role == ADMIN)))
+async def receivers(s: AsyncSession) -> list[tuple[int, str]]:
+    """Barcha shifokor, hamshira va ro'yxatxona: kim birinchi qabul qilsa, o'sha boradi. Ular bo'lmasa — rahbariyat."""
+    online = select(Staff.telegram_id, Staff.role).where(Staff.telegram_id.is_not(None))
+    for roles in ((REGISTRAR, DOCTOR, NURSE), (ADMIN,)):
+        if found := (await s.execute(online.where(Staff.role.in_(roles)).order_by(Staff.id))).all():
+            return [(chat_id, role) for chat_id, role in found]
+    return []
 
 
 # --- Xodim tomoni ------------------------------------------------------------------------------
@@ -273,14 +296,11 @@ def staff_text(call: HomeCall) -> str:
     return text + (f" ({escape(call.staff.name)})" if call.staff else "")
 
 
-def staff_rows(call: HomeCall) -> list:
+def staff_rows(call: HomeCall, role: str) -> list:
     on_map = [[("📍 Xaritada ko‘rish", Hc(act="map", id=call.id))]] if call.latitude is not None else []
     if call.status == NEW:
-        return [
-            [("🚶 Qabul qilaman", Hc(act="take", id=call.id))],
-            [("❌ Rad etish", Hc(act="reject", id=call.id))],
-            *on_map,
-        ]
+        reject = [[("❌ Rad etish", Hc(act="reject", id=call.id))]] if role in REJECTERS else []
+        return [[("🚶 Qabul qilaman", Hc(act="take", id=call.id))], *reject, *on_map]
     if call.status == TAKEN:
         return [[("✔️ Bajarildi", Hc(act="done", id=call.id))], *on_map]
     return []
@@ -301,12 +321,12 @@ async def open_calls(query: CallbackQuery, s: AsyncSession) -> None:
 
 
 @router.callback_query(Hc.filter(F.act == "show"), Role(*MEDICS))
-async def show_call(query: CallbackQuery, callback_data: Hc, s: AsyncSession) -> None:
+async def show_call(query: CallbackQuery, callback_data: Hc, s: AsyncSession, staff: Staff) -> None:
     call = await s.get(HomeCall, callback_data.id, populate_existing=True)
     if not call:
         await open_calls(query, s)
         return
-    await show(query, staff_text(call), [*staff_rows(call), [("⬅️ Chaqiruvlar", Hc(act="list"))]])
+    await show(query, staff_text(call), [*staff_rows(call, staff.role), [("⬅️ Chaqiruvlar", Hc(act="list"))]])
 
 
 @router.callback_query(Hc.filter(F.act == "map"), Role(*MEDICS))
@@ -336,6 +356,9 @@ async def change(
     staff: Staff,
     sessions: Sessions,
 ) -> None:
+    if callback_data.act == "reject" and staff.role not in REJECTERS:
+        await show_call(query, callback_data, s, staff)
+        return
     allowed, new, text = CHANGES[callback_data.act]
     result = await s.execute(
         update(HomeCall)
@@ -343,7 +366,7 @@ async def change(
         .values(status=new, staff_id=staff.id)
     )
     await s.commit()
-    await show_call(query, callback_data, s)
+    await show_call(query, callback_data, s, staff)
     if result.rowcount:
         call = await s.get(HomeCall, callback_data.id)
         filled = text.format(id=call.id, staff=escape(staff.name), phone=escape(clinic.phone))

@@ -6,7 +6,7 @@ from aiogram.methods import SendDocument, SendMessage
 from sqlalchemy import func, select
 
 from app.jobs import remind_visits, send_broadcasts
-from app.models import CANCELLED, Appointment, Audit, Broadcast, Feedback, HomeCall, LabResult, User
+from app.models import CANCELLED, Appointment, Audit, Broadcast, Feedback, HomeCall, LabResult, Patient, User
 
 from .test_patient import call_home, count
 
@@ -117,7 +117,16 @@ async def test_home_call_reaches_the_right_people(person, sessions):
     assert "yuborildi" in anvar.text
     await anvar.press(button.callback_data, message)
     assert "Chaqiruv № 1 yuborilgan" in anvar.text and await count(sessions, HomeCall) == 1
-    assert not any("Uyga chaqiruv №" in (m.text or "") for m in other.got)
+    assert any("Uyga chaqiruv №" in (m.text or "") for m in other.got)  # hammaga boradi
+    assert "❌ Rad etish" not in [
+        b.text
+        for m in other.got
+        if m.reply_markup
+        for r in getattr(m.reply_markup, "inline_keyboard", [])
+        for b in r
+    ]
+    await other.press("h:reject:1")
+    assert "qilinmadi" not in anvar.text
     assert any("Uyga chaqiruv №" in (m.text or "") for m in desk.got)
     assert doctor.got[-1].location
     before = len(doctor.got)
@@ -149,6 +158,11 @@ async def test_lab_result(person, sessions):
     await lab.say("90 111 22 33")
     assert any("Zilola" in label and "farzandi" in label for label in lab.labels())
     assert not any("Bobur" in label for label in lab.labels())  # kattalar o'zi ro'yxatdan o'tadi
+    async with sessions() as s:
+        hidden = await s.scalar(select(Patient.id).where(Patient.name == "Karimov Bobur"))
+    await lab.press(f"s:lab_for:{hidden}:")  # soxta tugma
+    assert "telefon raqamini yozing" in lab.text and "Bobur" not in lab.text
+    await lab.say("90 111 22 33")
     await lab.tap("Karimov Anvar")
     await lab.send_pdf(name="rasm.jpg", mime="image/jpeg")
     assert "PDF fayl kerak" in lab.text

@@ -14,6 +14,8 @@ clinic:
   booking_days: 14      # necha kun oldinga yozilish mumkin
   reminder_hours: 2     # qabuldan necha soat oldin eslatiladi
   max_bookings: 5       # bitta foydalanuvchining bir vaqtdagi faol qabullari
+  # Uyga chaqiruvda xaritadagi joylashuv shu hududda bo'lishi shart (taxminiy to'rtburchak).
+  region: {name: "Andijon viloyati", lat: [40.40, 41.07], lon: [71.49, 73.22]}
 
 doctors:
   - code: karimova

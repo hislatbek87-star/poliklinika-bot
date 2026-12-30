@@ -40,6 +40,28 @@ class Screening:
 
 
 @dataclass(frozen=True)
+class Region:
+    """Uyga chaqiruv qabul qilinadigan hudud: xaritadagi to'rtburchak, aniq chegara emas."""
+
+    name: str
+    lat: tuple[float, float]
+    lon: tuple[float, float]
+
+    def covers(self, latitude: float, longitude: float) -> bool:
+        return self.lat[0] <= latitude <= self.lat[1] and self.lon[0] <= longitude <= self.lon[1]
+
+
+def _region(item: dict[str, Any] | None) -> Region | None:
+    if not item:
+        return None
+    try:
+        (south, north), (west, east) = (sorted(map(float, item[key])) for key in ("lat", "lon"))
+    except ValueError as error:
+        raise ClinicError(f"region: lat va lon ikkitadan son bo'lsin: {error}") from error
+    return Region(item["name"], (south, north), (west, east))
+
+
+@dataclass(frozen=True)
 class Clinic:
     name: str
     address: str
@@ -51,6 +73,7 @@ class Clinic:
     booking_days: int
     reminder_hours: int
     max_bookings: int
+    region: Region | None
     vaccines: tuple[Vaccine, ...]
     screenings: tuple[Screening, ...]
     raw: dict[str, Any]
@@ -95,6 +118,7 @@ def load_clinic(path: str | Path) -> Clinic:
             booking_days=int(info["booking_days"]),
             reminder_hours=int(info["reminder_hours"]),
             max_bookings=int(info["max_bookings"]),
+            region=_region(info.get("region")),
             vaccines=tuple(Vaccine(**item) for item in raw.get("vaccines") or []),
             screenings=tuple(Screening(**item) for item in raw.get("screenings") or []),
             raw=raw,

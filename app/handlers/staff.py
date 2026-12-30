@@ -323,6 +323,7 @@ async def lab_phone(message: Message, state: FSMContext, s: AsyncSession) -> Non
             "Boshqa raqam yozing yoki /menu ni bosing."
         )
         return
+    await state.update_data(found=[p.id for p in patients])
     buttons = [
         (
             f"{p.name} · {p.birth_date:%d.%m.%Y}{' · farzandi' if p.relation == CHILD else ''}",
@@ -338,7 +339,9 @@ async def lab_phone(message: Message, state: FSMContext, s: AsyncSession) -> Non
 
 @router.callback_query(Lab.phone, St.filter(F.act == "lab_for"), Role(*LABS))
 async def lab_patient(query: CallbackQuery, callback_data: St, state: FSMContext, s: AsyncSession) -> None:
-    patient = await s.get(Patient, callback_data.id)
+    # Tugmadagi raqamga ishonilmaydi: faqat shu telefon bo'yicha topilgan bemorlar.
+    allowed = (await state.get_data()).get("found", [])
+    patient = await s.get(Patient, callback_data.id) if callback_data.id in allowed else None
     if not patient:
         await lab_start(query, state)
         return

@@ -1,6 +1,7 @@
 """Navbat mantig'i, jumladan bir vaqtning o'zida ikki kishi."""
 
 import asyncio
+import os
 from datetime import date, datetime
 
 import pytest
@@ -42,6 +43,7 @@ async def test_only_one_of_many_gets_the_slot(sessions, clinic):
     assert all(isinstance(r, (int, SlotTaken)) for r in results), results
 
 
+@pytest.mark.skipif(os.getenv("TEST_DB") != "postgres", reason="SQLite qatorni qulflamaydi (FOR UPDATE)")
 async def test_closing_never_leaves_a_live_booking(sessions, clinic):
     await people(sessions, 6)
     doctor = await doctor_id(sessions)

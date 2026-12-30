@@ -1,12 +1,13 @@
 """Qabulni baholash va rahbariyatga murojaat."""
 
+from datetime import timedelta
 from html import escape
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import clock
@@ -15,6 +16,7 @@ from ..models import ADMIN, DONE, Appointment, Feedback, Patient, Sessions, Staf
 from ..ui import BTN_FEEDBACK, NOT_MENU, Fb, notify, show
 
 router = Router()
+DAY_LIMIT = 5  # bitta foydalanuvchining 24 soatdagi murojaatlari
 router.message.filter(Registered())
 router.callback_query.filter(Registered())
 
@@ -81,6 +83,9 @@ async def got_comment(
     if not found:
         await message.answer("Baho topilmadi.")
         return
+    if found.comment:
+        await message.answer("Bu qabulga izohingiz allaqachon saqlangan.")
+        return
     found.comment = message.text
     await s.commit()
     await message.answer("Rahmat, izohingiz saqlandi. Uni rahbariyat o‘qiydi.")
@@ -106,6 +111,20 @@ async def got_letter(
         await message.answer("Murojaatni matn bilan, 2000 belgigacha yozing.")
         return
     await state.clear()
+    recent = await s.scalar(
+        select(func.count())
+        .select_from(Feedback)
+        .where(
+            Feedback.user_id == user.id,
+            Feedback.appointment_id.is_(None),
+            Feedback.created_at > clock.now() - timedelta(days=1),
+        )
+    )
+    if recent >= DAY_LIMIT:
+        await message.answer(
+            "Bugungi murojaatlaringiz soni tugadi. Ertaga yozing yoki ro‘yxatxonaga qo‘ng‘iroq qiling."
+        )
+        return
     letter = Feedback(user_id=user.id, comment=message.text, created_at=clock.now())
     s.add(letter)
     await s.commit()

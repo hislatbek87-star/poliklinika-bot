@@ -41,6 +41,8 @@ Alohida login yo'q. Xodim botda `clinic.yaml` dagi telefon raqamini tasdiqlasa, 
 - **Navbat bitta bo'lishi uchun** telefon qilgan yoki o'zi kelgan bemorni ham ro'yxatxona botda yozsin: «🗂 Xodimlar menyusi» → «➕ Bemorni yozish». Qog'ozga yozilgan vaqt botda bo'sh ko'rinadi.
 - **Botda yo'q bemorga** eslatma va xabar bormaydi: talonni xodim aytadi, qabul bekor bo'lsa, bot xodimga bemorning telefonini ko'rsatadi. Bemor keyin o'sha telefon, ism va tug'ilgan sana bilan ro'yxatdan o'tsa, qabuli kabinetida paydo bo'ladi.
 - **Botda yo'q bemorning roziligini** ro'yxatxona o'zi oladi: uning ismi, telefoni va tug'ilgan sanasi bazada saqlanadi.
+- **Uyga chaqiruv** botdagi barcha shifokor, hamshira va ro'yxatxonaga boradi, kim birinchi «Qabul qilaman» ni bossa, o'shaniki. Rad etishni faqat ro'yxatxona va rahbar qila oladi.
+- **Xizmat hududi** `clinic.yaml` dagi `region`: xaritadagi joylashuv undan tashqarida bo'lsa, qabul qilinmaydi. Bu taxminiy to'rtburchak, qo'lda yozilgan manzil tekshirilmaydi.
 - **Baholash so'rovi** xodim «✔️ Qabul tugadi» ni bosganda boradi.
 - **Emlash kalendari** Sanitariya-epidemiologik osoyishtalik qo'mitasi [sahifasidan](https://gov.uz/oz/sanepid/news/view/223776) olingan. Skrining davriyligi (yiliga bir marta) taxminiy. Ikkalasini mas'ul shifokor tasdiqlasin.
 - **Voyaga yetgan yaqinning tahlili** hisob egasiga ko'rsatilmaydi: u o'z raqami bilan ro'yxatdan o'tadi.
