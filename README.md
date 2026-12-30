@@ -24,7 +24,7 @@ python -m venv .venv
 
 ## Xodimlar
 
-Alohida login yo'q. Xodim botda `clinic.yaml` dagi telefon raqamini tasdiqlasa, «🗂 Xodimlar menyusi» o'zi ochiladi.
+Alohida login yo'q. Xodim botda `clinic.yaml` dagi telefon raqamini tasdiqlasa, rahbarga so'rov boradi. Rahbar «👥 Xodim so'rovlari» da tasdiqlagach, «🗂 Xodimlar menyusi» ochiladi. Botda hali rahbar bo'lmasa, birinchi rahbar darhol kiradi.
 
 | Rol | Imkoniyatlari |
 |---|---|
@@ -42,6 +42,8 @@ Alohida login yo'q. Xodim botda `clinic.yaml` dagi telefon raqamini tasdiqlasa, 
 - **Botda yo'q bemorga** eslatma va xabar bormaydi: talonni xodim aytadi, qabul bekor bo'lsa, bot xodimga bemorning telefonini ko'rsatadi. Bemor keyin o'sha telefon, ism va tug'ilgan sana bilan ro'yxatdan o'tsa, qabuli kabinetida paydo bo'ladi.
 - **Botda yo'q bemorning roziligini** ro'yxatxona o'zi oladi: uning ismi, telefoni va tug'ilgan sanasi bazada saqlanadi.
 - **Uyga chaqiruv** botdagi barcha shifokor, hamshira va ro'yxatxonaga boradi, kim birinchi «Qabul qilaman» ni bossa, o'shaniki. Rad etishni faqat ro'yxatxona va rahbar qila oladi.
+- **E'lon** boshqa rahbar tasdiqlagach tarqatiladi. Botda bitta rahbar bo'lsa, darhol ketadi.
+- **Jurnal** (`audit` jadvali): bemorni qidirish, navbat, qabul va chaqiruvni ochish, natija, e'lon va xodim tasdig'i kim tomonidan, qachon bajarilgani yoziladi.
 - **Xizmat hududi** `clinic.yaml` dagi `region`: xaritadagi joylashuv undan tashqarida bo'lsa, qabul qilinmaydi. Bu taxminiy to'rtburchak, qo'lda yozilgan manzil tekshirilmaydi.
 - **Baholash so'rovi** xodim «✔️ Qabul tugadi» ni bosganda boradi.
 - **Emlash kalendari** Sanitariya-epidemiologik osoyishtalik qo'mitasi [sahifasidan](https://gov.uz/oz/sanepid/news/view/223776) olingan. Skrining davriyligi (yiliga bir marta) taxminiy. Ikkalasini mas'ul shifokor tasdiqlasin.

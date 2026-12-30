@@ -11,9 +11,10 @@ from sqlalchemy import select, update
 
 from . import clock
 from .clinic import Clinic
-from .models import BOOKED, Appointment, Broadcast, Notice, Patient, Sessions, User
+from .models import BOOKED, Appointment, Broadcast, Notice, Patient, Sessions, StaffRequest, User
 from .prevention import upcoming
-from .ui import Ap, Pt, kb, notify
+from .staffing import admins
+from .ui import ROLE_NAMES, Ap, Pt, St, kb, notify
 from .util import long_date
 
 log = logging.getLogger(__name__)
@@ -89,6 +90,34 @@ async def remind_prevention(bot: Bot, sessions: Sessions, clinic: Clinic) -> int
     return sent
 
 
+async def announce_requests(bot: Bot, sessions: Sessions, _clinic: Clinic) -> int:
+    """Yangi xodim so'rovini rahbarlarga bir marta yuboradi; keyin u menyuda ko'rinib turadi."""
+    async with sessions() as s:
+        chats = await admins(s)
+        if not chats:
+            return 0
+        found = list(
+            await s.scalars(
+                select(StaffRequest).where(
+                    StaffRequest.announced.is_(False), StaffRequest.rejected.is_(False)
+                )
+            )
+        )
+        for request in found:
+            request.announced = True
+            await s.commit()
+            for chat_id in chats:
+                await notify(
+                    bot,
+                    sessions,
+                    chat_id,
+                    f"👥 <b>{escape(request.staff.name)}</b> ({ROLE_NAMES[request.staff.role]}) "
+                    "xodimlar menyusiga kirmoqchi.",
+                    reply_markup=kb([[("Ko‘rish va tasdiqlash", St(act="join", id=request.id))]]),
+                )
+    return len(found)
+
+
 async def send_broadcasts(bot: Bot, sessions: Sessions, _clinic: Clinic) -> int:
     total = 0
     async with sessions() as s:
@@ -132,5 +161,5 @@ async def _every(seconds: float, job: Callable[..., Awaitable[int]], *args: obje
 
 
 def start_jobs(bot: Bot, sessions: Sessions, clinic: Clinic) -> list[asyncio.Task[None]]:
-    plan = ((30, remind_visits), (1800, remind_prevention), (5, send_broadcasts))
+    plan = ((30, remind_visits), (1800, remind_prevention), (5, send_broadcasts), (10, announce_requests))
     return [asyncio.create_task(_every(seconds, job, bot, sessions, clinic)) for seconds, job in plan]

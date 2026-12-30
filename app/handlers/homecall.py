@@ -14,7 +14,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import clock
-from ..access import Registered, Role, own_patient, own_patients
+from ..access import Registered, Role, audit, own_patient, own_patients
 from ..clinic import Clinic
 from ..models import (
     ADMIN,
@@ -326,6 +326,7 @@ async def show_call(query: CallbackQuery, callback_data: Hc, s: AsyncSession, st
     if not call:
         await open_calls(query, s)
         return
+    await audit(s, query, "call_viewed", call.id)
     await show(query, staff_text(call), [*staff_rows(call, staff.role), [("⬅️ Chaqiruvlar", Hc(act="list"))]])
 
 
@@ -333,6 +334,7 @@ async def show_call(query: CallbackQuery, callback_data: Hc, s: AsyncSession, st
 async def show_map(query: CallbackQuery, callback_data: Hc, s: AsyncSession) -> None:
     call = await s.get(HomeCall, callback_data.id)
     if call and call.latitude is not None:
+        await audit(s, query, "call_viewed", call.id)
         await query.message.answer_location(call.latitude, call.longitude)
 
 

@@ -76,6 +76,19 @@ class Staff(Base):
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
 
 
+class StaffRequest(Base):
+    """Raqami ro'yxatdagi xodimnikiga mos kelgan, lekin rahbar hali tasdiqlamagan akkaunt."""
+
+    __tablename__ = "staff_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    staff_id: Mapped[int] = mapped_column(ForeignKey("staff.id", ondelete="CASCADE"), unique=True)
+    telegram_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime]
+    announced: Mapped[bool] = mapped_column(default=False)
+    rejected: Mapped[bool] = mapped_column(default=False)
+    staff: Mapped[Staff] = relationship(lazy="joined")
+
+
 class Area(Base):
     __tablename__ = "areas"
     __table_args__ = (UniqueConstraint("mahalla", "street"),)
@@ -210,6 +223,16 @@ class Broadcast(Base):
     sent: Mapped[int] = mapped_column(default=0)
     failed: Mapped[int] = mapped_column(default=0)
     finished: Mapped[bool] = mapped_column(default=False)
+
+
+class BroadcastDraft(Base):
+    """Ikkinchi rahbar tasdig'ini kutayotgan e'lon."""
+
+    __tablename__ = "broadcast_drafts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    body: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime]
 
 
 class Audit(Base):

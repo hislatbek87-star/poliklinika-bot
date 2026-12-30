@@ -29,6 +29,7 @@ from ..models import (
     UPCOMING,
     Appointment,
     Broadcast,
+    BroadcastDraft,
     Closure,
     Doctor,
     Feedback,
@@ -36,10 +37,12 @@ from ..models import (
     Patient,
     Sessions,
     Staff,
+    StaffRequest,
     User,
 )
 from ..prevention import ADULT
-from ..ui import BTN_STAFF, NOT_MENU, Bk, Hc, Rs, St, grid, kb, notify, show
+from ..staffing import admins, approve
+from ..ui import BTN_STAFF, NOT_MENU, ROLE_NAMES, Bk, Hc, Rs, St, grid, kb, main_menu, notify, show
 from ..util import age_on, long_date, normalize_phone, parse_period, when
 from .booking import DESK
 from .feedback import rating_rows
@@ -47,6 +50,7 @@ from .feedback import rating_rows
 router = Router()
 QUEUE = (ADMIN, REGISTRAR, DOCTOR)
 LABS = (ADMIN, REGISTRAR, LAB)
+DRAFT_LIFE = timedelta(days=1)
 MAX_FILE = 20 * 1024 * 1024
 MARK = {"booked": "🕒", "confirmed": "✅", "arrived": "🚪", "done": "✔️", "no_show": "🚫"}
 LABEL = {
@@ -84,6 +88,7 @@ async def menu(event: Message | CallbackQuery, state: FSMContext, staff: Staff) 
         (DESK, "⛔ Qabulni vaqtincha yopish", St(act="close")),
         ((ADMIN,), "📣 E’lon yuborish", St(act="news")),
         ((ADMIN,), "💬 Baholar va murojaatlar", St(act="letters")),
+        ((ADMIN,), "👥 Xodim so‘rovlari", St(act="joins")),
     ]
     rows = [[(label, data)] for roles, label, data in items if staff.role in roles]
     await show(event, f"🗂 <b>{escape(staff.name)}</b>", rows)
@@ -118,6 +123,7 @@ async def queue(query: CallbackQuery, callback_data: St, s: AsyncSession, staff:
             .order_by(Appointment.start_at)
         )
     )
+    await audit(s, query, "queue_viewed", doctor.id)
     buttons = [
         (f"{MARK[a.status]} {a.start_at:%H:%M} · {a.patient.name}", St(act="visit", id=a.id)) for a in found
     ]
@@ -146,6 +152,7 @@ async def visit(query: CallbackQuery, callback_data: St, s: AsyncSession, staff:
     if not a:
         await queue(query, St(act="queue"), s, staff)
         return
+    await audit(s, query, "visit_viewed", a.id)
     rows = []
     if a.status in UPCOMING:
         rows = [
@@ -317,6 +324,7 @@ async def lab_phone(message: Message, state: FSMContext, s: AsyncSession) -> Non
     today = clock.today()
     # Voyaga yetgan yaqinning natijasi birovning kabinetiga tushmaydi: u o'zi ro'yxatdan o'tadi.
     patients = [p for p in found if p.relation == SELF or age_on(p.birth_date, today) < ADULT]
+    await audit(s, message, "lab_search", patients[0].id if patients else None)
     if not patients:
         await message.answer(
             f"{phone} botda ro‘yxatdan o‘tmagan. Bemor /start ni bosib raqamini tasdiqlashi kerak.\n"
@@ -414,7 +422,17 @@ async def news_start(query: CallbackQuery, state: FSMContext, s: AsyncSession) -
     text = "📣 E’lon matnini bitta xabarda yozing. U barcha foydalanuvchilarga boradi."
     if lines:
         text += "\n\nOxirgi e’lonlar:\n" + "\n".join(lines)
-    await show(query, text, [HOME])
+    drafts = await s.scalars(
+        select(BroadcastDraft)
+        .where(
+            BroadcastDraft.created_by != query.from_user.id,
+            BroadcastDraft.created_at > clock.now() - DRAFT_LIFE,
+        )
+        .order_by(BroadcastDraft.id)
+        .limit(5)
+    )
+    waiting = [(f"📝 Tasdiq kutmoqda: {d.created_at:%d.%m %H:%M}", St(act="draft", id=d.id)) for d in drafts]
+    await show(query, text, [*grid(waiting, 1), HOME])
 
 
 @router.message(Announce.body, NOT_MENU, Role(ADMIN))
@@ -433,14 +451,143 @@ async def news_body(message: Message, state: FSMContext, s: AsyncSession) -> Non
 
 
 @router.callback_query(Announce.confirm, F.data == "news_ok", Role(ADMIN))
-async def news_send(query: CallbackQuery, state: FSMContext, s: AsyncSession) -> None:
+async def news_send(
+    query: CallbackQuery, state: FSMContext, s: AsyncSession, bot: Bot, sessions: Sessions
+) -> None:
     data = await state.get_data()
     await state.clear()
+    others = await admins(s, besides=query.from_user.id)
+    if others:
+        await s.execute(delete(BroadcastDraft).where(BroadcastDraft.created_at <= clock.now() - DRAFT_LIFE))
+        draft = BroadcastDraft(body=data["body"], created_by=query.from_user.id, created_at=clock.now())
+        s.add(draft)
+        await s.commit()
+        await audit(s, query, "broadcast_drafted", draft.id)
+        for chat_id in others:
+            await notify(
+                bot, sessions, chat_id, "📣 Yangi e’lon tasdig‘ingizni kutmoqda.",
+                reply_markup=kb([[("O‘qish va tasdiqlash", St(act="draft", id=draft.id))]]),
+            )  # fmt: skip
+        await show(
+            query,
+            "✅ E’lon boshqa rahbarga yuborildi. U tasdiqlagach, hammaga tarqatiladi (24 soat kutadi).",
+            [HOME],
+        )
+        return
     news = Broadcast(body=data["body"], created_by=query.from_user.id, created_at=clock.now())
     s.add(news)
     await s.commit()
     await audit(s, query, "broadcast", news.id)
     await show(query, "✅ E’lon navbatga qo‘yildi va yuborila boshlaydi. Tugagach, hisobot keladi.", [HOME])
+
+
+async def fresh_draft(s: AsyncSession, draft_id: int, reader: int) -> BroadcastDraft | None:
+    draft = await s.get(BroadcastDraft, draft_id, populate_existing=True)
+    good = draft and draft.created_by != reader and draft.created_at > clock.now() - DRAFT_LIFE
+    return draft if good else None
+
+
+@router.callback_query(St.filter(F.act == "draft"), Role(ADMIN))
+async def draft_show(query: CallbackQuery, callback_data: St, s: AsyncSession) -> None:
+    draft = await fresh_draft(s, callback_data.id, query.from_user.id)
+    if not draft:
+        await show(query, "Bu e’lon allaqachon hal qilingan yoki muddati o‘tgan.", [HOME])
+        return
+    author = await s.scalar(select(Staff.name).where(Staff.telegram_id == draft.created_by))
+    await query.message.answer(f"📣 {escape(draft.body)}")
+    await query.message.answer(
+        f"Yozgan: <b>{escape(author or '—')}</b>. Barcha foydalanuvchilarga yuborilsinmi?",
+        reply_markup=kb(
+            [
+                [("📣 Tasdiqlayman", St(act="draft_ok", id=draft.id))],
+                [("❌ Rad etish", St(act="draft_no", id=draft.id))],
+            ]
+        ),
+    )
+
+
+@router.callback_query(St.filter(F.act.in_({"draft_ok", "draft_no"})), Role(ADMIN))
+async def draft_decide(
+    query: CallbackQuery, callback_data: St, s: AsyncSession, bot: Bot, sessions: Sessions
+) -> None:
+    draft = await fresh_draft(s, callback_data.id, query.from_user.id)
+    claimed = draft and await s.execute(delete(BroadcastDraft).where(BroadcastDraft.id == draft.id))
+    if not claimed or not claimed.rowcount:
+        await show(query, "Bu e’lon allaqachon hal qilingan yoki muddati o‘tgan.", [HOME])
+        return
+    agreed = callback_data.act == "draft_ok"
+    if agreed:
+        s.add(Broadcast(body=draft.body, created_by=draft.created_by, created_at=clock.now()))
+    await s.commit()
+    await audit(s, query, "broadcast" if agreed else "broadcast_rejected", draft.id)
+    await show(query, "✅ Tasdiqlandi, e’lon tarqatilmoqda." if agreed else "E’lon rad etildi.", [HOME])
+    await notify(
+        bot, sessions, draft.created_by,
+        "✅ E’loningiz tasdiqlandi va tarqatilmoqda." if agreed else "❌ E’loningiz boshqa rahbar tomonidan rad etildi.",
+    )  # fmt: skip
+
+
+# --- Xodim so'rovlari --------------------------------------------------------------------------
+
+
+@router.callback_query(St.filter(F.act == "joins"), Role(ADMIN))
+async def joins(query: CallbackQuery, s: AsyncSession) -> None:
+    found = await s.scalars(select(StaffRequest).order_by(StaffRequest.rejected, StaffRequest.id).limit(50))
+    buttons = [
+        (
+            f"{'❌' if r.rejected else '🕒'} {r.staff.name} · {ROLE_NAMES[r.staff.role]}",
+            St(act="join", id=r.id),
+        )
+        for r in found
+    ]
+    text = "Xodimlar menyusiga kirmoqchi bo‘lganlar (❌ — rad etilgan):" if buttons else "So‘rov yo‘q."
+    await show(query, text, [*grid(buttons, 1), HOME])
+
+
+@router.callback_query(St.filter(F.act == "join"), Role(ADMIN))
+async def join_show(query: CallbackQuery, callback_data: St, s: AsyncSession) -> None:
+    r = await s.get(StaffRequest, callback_data.id, populate_existing=True)
+    if not r:
+        await show(query, "Bu so‘rov allaqachon hal qilingan.", [HOME])
+        return
+    await show(
+        query,
+        f"👤 <b>{escape(r.staff.name)}</b>, {ROLE_NAMES[r.staff.role]}\n📱 {r.staff.phone}\n"
+        f'💬 <a href="tg://user?id={r.telegram_id}">Telegram profili</a>\n🕒 {r.created_at:%d.%m.%Y %H:%M}\n\n'
+        "Tasdiqlashdan oldin xodimning o‘zidan so‘rang: botga hozir u kirdimi? "
+        "Raqam boshqa odamga o‘tgan bo‘lishi mumkin.",
+        [
+            [("✅ Tasdiqlayman", St(act="join_ok", id=r.id))],
+            [("❌ Rad etish", St(act="join_no", id=r.id))],
+            [("⬅️ So‘rovlar", St(act="joins"))],
+        ],
+    )
+
+
+@router.callback_query(St.filter(F.act == "join_ok"), Role(ADMIN))
+async def join_accept(
+    query: CallbackQuery, callback_data: St, s: AsyncSession, bot: Bot, sessions: Sessions
+) -> None:
+    person = await approve(s, callback_data.id)
+    if not person:
+        await show(query, "Bu so‘rov eskirgan yoki allaqachon hal qilingan.", [HOME])
+        return
+    await audit(s, query, "staff_approved", person.id)
+    await show(query, f"✅ {escape(person.name)} xodimlar menyusiga kiritildi.", [HOME])
+    await notify(
+        bot, sessions, person.telegram_id, "✅ Rahbar tasdiqladi: «Xodimlar menyusi» ochildi.",
+        reply_markup=main_menu(person),
+    )  # fmt: skip
+
+
+@router.callback_query(St.filter(F.act == "join_no"), Role(ADMIN))
+async def join_refuse(query: CallbackQuery, callback_data: St, s: AsyncSession) -> None:
+    r = await s.get(StaffRequest, callback_data.id, populate_existing=True)
+    if r:
+        r.rejected = True
+        await s.commit()
+        await audit(s, query, "staff_rejected", r.staff_id)
+    await joins(query, s)
 
 
 # --- Baholar va murojaatlar --------------------------------------------------------------------

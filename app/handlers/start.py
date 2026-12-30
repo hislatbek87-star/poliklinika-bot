@@ -15,6 +15,7 @@ from .. import clock
 from ..access import Registered, attach_patient, own_patients
 from ..clinic import Clinic
 from ..models import SELF, Staff, User
+from ..staffing import link_or_request
 from ..ui import main_menu, show
 from ..util import age_on, clean_name, normalize_phone, parse_date
 
@@ -168,12 +169,13 @@ async def got_birth(message: Message, state: FSMContext, s: AsyncSession) -> Non
     await s.execute(update(User).where(User.phone == data["phone"]).values(phone=None))
     await s.execute(update(Staff).where(Staff.telegram_id == me).values(telegram_id=None))
     staff = await s.scalar(select(Staff).where(Staff.phone == data["phone"]))
-    if staff:
-        staff.telegram_id = me
+    if staff:  # raqam yangi akkauntda tasdiqlandi: eskisi huquqini darhol yo'qotadi
+        staff.telegram_id = None
     user = await s.merge(
         User(id=me, phone=data["phone"], consent_at=datetime.fromisoformat(data["consent_at"]))
     )
     await s.flush()
+    known = bool(staff) and await link_or_request(s, staff, me, again=True)
     linked = False
     if not await own_patients(s, user):
         linked = await attach_patient(s, user, data["name"], parse_date(message.text), SELF)
@@ -182,6 +184,8 @@ async def got_birth(message: Message, state: FSMContext, s: AsyncSession) -> Non
     text = "✅ Ro‘yxatdan o‘tdingiz. Endi kerakli bo‘limni tanlang 👇"
     if linked:
         text += "\n\nRo‘yxatxona yozgan qabulingiz «Shaxsiy kabinet» → «Mening qabullarim» da."
-    if staff:
+    if known:
         text += "\n\nSiz poliklinika xodimi sifatida tanildingiz: «Xodimlar menyusi» ochildi."
-    await message.answer(text, reply_markup=main_menu(staff))
+    elif staff:
+        text += "\n\nRaqamingiz xodimlar ro‘yxatida bor. Rahbar tasdiqlagach, «Xodimlar menyusi» ochiladi."
+    await message.answer(text, reply_markup=main_menu(staff if known else None))

@@ -22,7 +22,7 @@ from aiogram.types import (
 )
 from sqlalchemy import update
 
-from .models import Sessions, Staff, User
+from .models import ADMIN, DOCTOR, LAB, NURSE, REGISTRAR, Sessions, Staff, User
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +35,9 @@ BTN_CONTACT = "📍 Manzil va aloqa"
 BTN_CABINET = "👤 Shaxsiy kabinet"
 BTN_FEEDBACK = "✍️ Taklif va murojaat"
 BTN_STAFF = "🗂 Xodimlar menyusi"
+ROLE_NAMES = {
+    ADMIN: "rahbar", REGISTRAR: "ro‘yxatxona", DOCTOR: "shifokor", NURSE: "hamshira", LAB: "laboratoriya",
+}  # fmt: skip
 MENU_BUTTONS = {
     BTN_BOOK, BTN_DOCTOR, BTN_HOME, BTN_RESULTS, BTN_PREVENTION,
     BTN_CONTACT, BTN_CABINET, BTN_FEEDBACK, BTN_STAFF,

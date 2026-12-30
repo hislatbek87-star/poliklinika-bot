@@ -46,6 +46,7 @@ async def got_phone(message: Message, state: FSMContext, s: AsyncSession) -> Non
         return
     await state.set_data({"phone": phone})
     patients = await by_phone(s, phone)
+    await audit(s, message, "desk_search", patients[0].id if patients else None)
     if not patients:
         await state.set_state(Desk.name)
         await message.answer(f"{phone} bo‘yicha bemor topilmadi, yangi yozamiz.\n\n{ASK_NAME}")

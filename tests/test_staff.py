@@ -6,21 +6,37 @@ from aiogram.methods import SendDocument, SendMessage
 from sqlalchemy import func, select
 
 from app.jobs import remind_visits, send_broadcasts
-from app.models import CANCELLED, Appointment, Audit, Broadcast, Feedback, HomeCall, LabResult, Patient, User
+from app.models import (
+    CANCELLED,
+    Appointment,
+    Audit,
+    Broadcast,
+    Feedback,
+    HomeCall,
+    LabResult,
+    Patient,
+    StaffRequest,
+    User,
+)
+from app.staffing import approve
 
 from .test_patient import call_home, count
 
 
 async def staff(person, name, title="Xodim Xodimov"):
     one = await person(name).register(title)
-    assert "xodimi sifatida" in one.text
+    if "xodimi sifatida" not in one.text:
+        assert "Rahbar tasdiqlagach" in one.text
+        async with one.env.dispatcher["sessions"]() as s:
+            request = await s.scalar(select(StaffRequest.id).where(StaffRequest.telegram_id == one.id))
+            assert await approve(s, request)
     await one.say("🗂 Xodimlar menyusi")
     return one
 
 
 async def test_each_role_sees_its_own_menu(person):
     expected = {
-        "admin": 7, "desk": 5, "karimova": 2, "nurse": 1, "lab": 1,
+        "admin": 8, "desk": 5, "karimova": 2, "nurse": 1, "lab": 1,
     }  # fmt: skip
     for name, size in expected.items():
         assert len((await staff(person, name)).labels()) == size, name
@@ -178,7 +194,7 @@ async def test_lab_result(person, sessions):
     await anvar.say("🧪 Tahlil natijalari")
     assert any("qon tahlili" in label for label in anvar.labels())
     async with sessions() as s:
-        assert set(await s.scalars(select(Audit.action))) == {"result_sent", "result_opened"}
+        assert {"lab_search", "result_sent", "result_opened"} <= set(await s.scalars(select(Audit.action)))
 
 
 async def test_broadcast_counts_and_resumes(person, sessions, clinic, bot_env, monkeypatch):

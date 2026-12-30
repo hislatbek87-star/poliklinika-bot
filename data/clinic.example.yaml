@@ -2,7 +2,7 @@
 #  DIQQAT: muassasa, shifokor, xodim va mahallalar — NAMUNA (demo).
 #  Ishga tushirishdan oldin haqiqiy ma'lumot bilan almashtiring va botni qayta yoqing.
 #  «code» — ichki belgi: bir marta tanlang va keyin o'zgartirmang.
-#  Xodim botda shu yerdagi telefon raqamini tasdiqlasa, xodimlar menyusi o'zi ochiladi.
+#  Xodim botda shu yerdagi telefon raqamini tasdiqlasa, rahbar ruxsati bilan xodimlar menyusi ochiladi.
 # ============================================================================
 clinic:
   name: "Namuna oilaviy poliklinikasi"

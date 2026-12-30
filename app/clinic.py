@@ -12,7 +12,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import clock
-from .models import DOCTOR, ROLES, UPCOMING, Appointment, Area, Doctor, Shift, Staff, User
+from .models import DOCTOR, ROLES, UPCOMING, Appointment, Area, Doctor, Shift, Staff, StaffRequest, User
+from .staffing import link_or_request
 from .util import normalize_phone
 
 log = logging.getLogger(__name__)
@@ -183,10 +184,14 @@ async def sync_clinic(s: AsyncSession, clinic: Clinic) -> None:
         person.name, person.phone, person.role = name, phone, role
         person.doctor_id = doctor.id if doctor else None
         s.add(person)
+        await s.flush()
+        if old_phones.get(code) != phone:
+            await s.execute(delete(StaffRequest).where(StaffRequest.staff_id == person.id))
         if person.telegram_id is None:  # xodim faylga qo'shilishidan oldin botda raqamini tasdiqlagan
             owner = await s.scalar(select(User.id).where(User.phone == phone))
             busy = owner and await s.scalar(select(Staff.id).where(Staff.telegram_id == owner))
-            person.telegram_id = None if busy else owner
+            if owner and not busy:
+                await link_or_request(s, person, owner)
     await s.flush()
 
     areas = {(a.mahalla, a.street): a for a in await s.scalars(select(Area))}
